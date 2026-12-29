@@ -1,0 +1,75 @@
+@use '@angular/material' as mat;
+
+html {
+  color-scheme: light dark;
+  @include mat.theme((
+    color: (primary: mat.$azure-palette, tertiary: mat.$violet-palette, theme-type: color-scheme),
+    typography: 'Inter Variable',
+    density: -2,
+  ));
+  --q-page: light-dark(#f4f6f8, #0e1316);
+  --q-panel: light-dark(#ffffff, #161d21);
+  --q-line: light-dark(#dbe1e6, #2a353b);
+  --q-muted: light-dark(#53626d, #9aa9b2);
+  --q-ok: light-dark(#17693a, #7fd8a0);
+  --q-series: light-dark(#257de0, #338ced);
+  --q-fail: light-dark(#d03b3b, #e66767);
+  --q-bad: light-dark(#a3241c, #ffaaa1);
+  @include mat.table-overrides((background-color: transparent));
+  @include mat.paginator-overrides((container-background-color: transparent));
+}
+html[data-theme='light'] { color-scheme: light; }
+html[data-theme='dark'] { color-scheme: dark; }
+
+body {
+  margin: 0;
+  background: var(--q-page);
+  color: var(--mat-sys-on-surface);
+  font: 400 14px/1.5 'Inter Variable', system-ui, sans-serif;
+}
+.mat-icon { font-family: 'Material Symbols Outlined'; font-variation-settings: 'wght' 350; }
+
+h1 { font-size: 22px; line-height: 1.3; font-weight: 620; letter-spacing: -.01em; margin: 0; }
+h2 { font-size: 16px; font-weight: 620; margin: 0; }
+p { margin: 0; }
+.muted { color: var(--q-muted); }
+.page { max-width: 1240px; margin: 0 auto; padding: 28px 32px 48px; display: grid; gap: 20px; }
+.head { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; justify-content: space-between; }
+.panel { background: var(--q-panel); border: 1px solid var(--q-line); border-radius: 10px; overflow: hidden; }
+.panel > header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--q-line); }
+.scroll { overflow-x: auto; }
+.scroll table { width: 100%; min-width: 640px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; }
+.filters mat-form-field { width: 220px; }
+.empty { padding: 36px 18px; text-align: center; color: var(--q-muted); }
+.form, .mat-mdc-dialog-content.form { display: grid; gap: 14px; min-width: min(440px, 76vw); padding-top: 8px; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 5px; font-size: 12px; border: 1px solid var(--q-line); color: var(--q-muted); white-space: nowrap; }
+.tag.ok { color: var(--q-ok); border-color: currentColor; }
+.tag.bad { color: var(--q-bad); border-color: currentColor; }
+code { font: 12.5px ui-monospace, 'Cascadia Code', Consolas, monospace; }
+a { color: var(--mat-sys-primary); }
+@media (max-width: 700px) { .page { padding: 20px 16px 40px; } }
+
+/* Plain data tables, matching the Material ones. */
+table.t { border-collapse: collapse; width: 100%; }
+table.t th, table.t td { text-align: left; vertical-align: top; padding: 10px 16px; border-bottom: 1px solid var(--q-line); }
+table.t th { font-weight: 600; white-space: nowrap; }
+table.t tr:last-child td { border-bottom: 0; }
+table.t td.num { white-space: nowrap; }
+table.t td.pre { overflow-wrap: break-word; }
+.pre { white-space: pre-line; overflow-wrap: anywhere; }
+.body { padding: 16px 18px; display: grid; gap: 14px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 24px; margin: 0; }
+.facts dt { font-size: 12px; color: var(--q-muted); }
+.facts dd { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 14px; }
+.wide { grid-column: 1 / -1; }
+
+/* The list below the bell. It is drawn outside of the page's own component. */
+.news.mat-mdc-menu-panel { max-width: min(400px, 94vw); }
+.news .mat-mdc-menu-item { height: auto; min-height: 44px; padding-block: 8px; }
+.news-row { display: grid; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.news-row.new .news-title { font-weight: 650; }
+.news-title.bad { color: var(--q-bad); }
+.news .who { padding: 12px 16px; }

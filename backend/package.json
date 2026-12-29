@@ -1,0 +1,55 @@
+{
+  "name": "@qorvex/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "test:unit": "node --test \"dist/**/*.spec.js\"",
+    "test:integration": "node --test \"dist/**/*.itest.js\""
+  },
+  "dependencies": {
+    "@fontsource/noto-sans": "^5.3.1",
+    "@fontsource/noto-sans-devanagari": "^5.3.2",
+    "@fontsource/noto-sans-kannada": "^5.3.1",
+    "@fontsource/noto-sans-malayalam": "^5.3.1",
+    "@fontsource/noto-sans-tamil": "^5.3.1",
+    "@fontsource/noto-sans-telugu": "^5.3.1",
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/platform-express": "^12.7.6",
+    "@nestjs/swagger": "^12.2.0",
+    "@nestjs/throttler": "^6.8.0",
+    "bullmq": "^6.9.1",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "csv-parse": "^7.0.3",
+    "csv-stringify": "^6.9.0",
+    "helmet": "^9.0.0",
+    "ioredis": "^6.2.0",
+    "jose": "^6.3.1",
+    "pdfkit": "^0.21.0",
+    "pg": "^8.23.1",
+    "read-excel-file": "^9.3.32",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "socket.io": "^4.8.4",
+    "typescript": "^6.0.3",
+    "write-excel-file": "^4.1.23",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12.1.0",
+    "@nestjs/testing": "^12.7.6",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^22.20.8",
+    "@types/pdfkit": "^0.17.7",
+    "@types/pg": "^8.23.1"
+  }
+}

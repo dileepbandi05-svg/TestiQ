@@ -1,0 +1,324 @@
+# TEST IQ. Run `node scripts/setup.mjs` once to create .env, then `docker compose up -d --build`.
+name: qorvex
+
+x-restart: &restart
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+
+x-backend-env: &backend-env
+  QORVEX_PUBLIC_URL: ${QORVEX_PUBLIC_URL:?run scripts/setup.mjs first}
+  QORVEX_ENCRYPTION_KEY: ${QORVEX_ENCRYPTION_KEY:?}
+  DATABASE_URL: postgres://qorvex_app:${QORVEX_APP_PASSWORD:?}@postgres:5432/qorvex
+  KEYCLOAK_URL: http://keycloak:8080/auth
+  KEYCLOAK_BACKEND_SECRET: ${KEYCLOAK_BACKEND_SECRET:?}
+  QUEUE_URL: redis://:${QORVEX_QUEUE_PASSWORD:?run scripts/setup.mjs to add the settings of this version}@valkey:6379
+  QORVEX_WORKER_TOKEN: ${QORVEX_WORKER_TOKEN:?run scripts/setup.mjs to add the settings of this version}
+  QORVEX_AI_TOKEN: ${QORVEX_AI_TOKEN:-}
+
+services:
+  postgres:
+    <<: *restart
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      QORVEX_OWNER_PASSWORD: ${QORVEX_OWNER_PASSWORD:?}
+      QORVEX_APP_PASSWORD: ${QORVEX_APP_PASSWORD:?}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      # Over TCP: the server used while init.sh runs listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "qorvex"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    mem_limit: 1g
+
+  keycloak:
+    <<: *restart
+    image: keycloak/keycloak:26.8.4
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HOSTNAME: ${QORVEX_PUBLIC_URL:?}/auth
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      QORVEX_PUBLIC_URL: ${QORVEX_PUBLIC_URL:?}
+      KEYCLOAK_BACKEND_SECRET: ${KEYCLOAK_BACKEND_SECRET:?}
+    volumes:
+      - ./infrastructure/keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /auth/health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+    mem_limit: 1500m
+
+  init:
+    build: { context: ., dockerfile: infrastructure/docker/backend.Dockerfile }
+    image: qorvex/backend
+    command: ["node", "dist/init.js"]
+    environment:
+      <<: *backend-env
+      DATABASE_OWNER_URL: postgres://qorvex_owner:${QORVEX_OWNER_PASSWORD:?}@postgres:5432/qorvex
+      # Creates the sign-in client for editors. The API itself never gets this password.
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Admin Tester}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+
+  backend:
+    <<: *restart
+    image: qorvex/backend
+    pull_policy: never
+    environment: *backend-env
+    volumes: ["evidence:/data/evidence"]
+    networks: [default, workers, ai]
+    depends_on:
+      init: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    mem_limit: 512m
+
+  valkey:
+    <<: *restart
+    image: valkey/valkey:9-alpine
+    # The password comes from the environment, so it does not show in the process list. Jobs are kept in PostgreSQL.
+    command: ["sh", "-c", "printf 'requirepass %s\\nmaxmemory 100mb\\nmaxmemory-policy noeviction\\nsave \"\"\\n' \"$$PASSWORD\" | exec valkey-server -"]
+    environment:
+      PASSWORD: ${QORVEX_QUEUE_PASSWORD:?}
+    networks: [workers]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$PASSWORD\" valkey-cli ping | grep -q PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+
+  # Runs untrusted test scripts and web pages: no database or sign-in network, no published port, a read-only
+  # system and a separate user. For more parallel runs: docker compose up -d --scale browser-worker=3
+  browser-worker:
+    <<: *restart
+    build: { context: ., dockerfile: infrastructure/docker/browser-worker.Dockerfile }
+    image: qorvex/browser-worker
+    init: true
+    environment:
+      QORVEX_SERVER_URL: http://backend:3000
+      QUEUE_URL: redis://:${QORVEX_QUEUE_PASSWORD:?}@valkey:6379
+      QORVEX_WORKER_TOKEN: ${QORVEX_WORKER_TOKEN:?}
+      QORVEX_JOB_MINUTES: ${QORVEX_JOB_MINUTES:-60}
+    networks: [workers]
+    volumes: ["/work"]
+    tmpfs: ["/tmp:size=512m"]
+    read_only: true
+    cap_drop: [ALL]
+    # Only what it takes to start programs as another user and to clean up after them.
+    cap_add: [SETUID, SETGID, KILL, CHOWN, DAC_OVERRIDE]
+    shm_size: 1g
+    depends_on:
+      backend: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    mem_limit: ${QORVEX_BROWSER_MEMORY:-3g}
+    cpus: ${QORVEX_BROWSER_CPUS:-2}
+    pids_limit: 1024
+
+  # Sends the requests of API tests and the queries of database tests. Like the browser worker, it cannot reach
+  # TEST IQ's own database or sign-in service.
+  service-worker:
+    <<: *restart
+    build: { context: ., dockerfile: infrastructure/docker/service-worker.Dockerfile }
+    image: qorvex/service-worker
+    init: true
+    environment:
+      QORVEX_SERVER_URL: http://backend:3000
+      QUEUE_URL: redis://:${QORVEX_QUEUE_PASSWORD:?}@valkey:6379
+      QORVEX_WORKER_TOKEN: ${QORVEX_WORKER_TOKEN:?}
+      QORVEX_JOB_MINUTES: ${QORVEX_JOB_MINUTES:-60}
+    networks: [workers]
+    # Applications on the computer that runs TEST IQ. Docker Desktop knows this name already, Docker Engine does not.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    tmpfs: ["/tmp:size=64m"]
+    read_only: true
+    cap_drop: [ALL]
+    depends_on:
+      backend: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    mem_limit: 384m
+    pids_limit: 128
+
+  # Runs Android tests. The device and Appium are on the computer itself, see scripts/android.mjs.
+  android-worker:
+    <<: *restart
+    image: qorvex/service-worker
+    pull_policy: never
+    command: ["node", "dist/android/main.js"]
+    init: true
+    environment:
+      QORVEX_SERVER_URL: http://backend:3000
+      QUEUE_URL: redis://:${QORVEX_QUEUE_PASSWORD:?}@valkey:6379
+      QORVEX_WORKER_TOKEN: ${QORVEX_WORKER_TOKEN:?}
+      QORVEX_JOB_MINUTES: ${QORVEX_JOB_MINUTES:-60}
+      QORVEX_APPIUM_URL: ${QORVEX_APPIUM_URL:-http://host.docker.internal:4723}
+    networks: [workers]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    tmpfs: ["/tmp:size=128m"]
+    read_only: true
+    cap_drop: [ALL]
+    depends_on:
+      backend: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+      service-worker: { condition: service_started } # which builds the image
+    mem_limit: 256m
+    pids_limit: 64
+
+  # Compiles and runs API tests in Java (Rest Assured, TestNG, Maven). They are code of the testers, so it is closed off
+  # like the browser worker. Its libraries are in the image, and a run downloads nothing.
+  api-worker:
+    <<: *restart
+    build: { context: ., dockerfile: infrastructure/docker/api-worker.Dockerfile }
+    image: qorvex/api-worker
+    init: true
+    environment:
+      QORVEX_SERVER_URL: http://backend:3000
+      QUEUE_URL: redis://:${QORVEX_QUEUE_PASSWORD:?}@valkey:6379
+      QORVEX_WORKER_TOKEN: ${QORVEX_WORKER_TOKEN:?}
+      QORVEX_JOB_MINUTES: ${QORVEX_JOB_MINUTES:-60}
+    networks: [workers]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["/work"]
+    tmpfs: ["/tmp:size=128m"]
+    read_only: true
+    cap_drop: [ALL]
+    # Only what it takes to start programs as another user and to clean up after them.
+    cap_add: [SETUID, SETGID, KILL, CHOWN, DAC_OVERRIDE]
+    depends_on:
+      backend: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    mem_limit: ${QORVEX_API_MEMORY:-1200m}
+    cpus: ${QORVEX_API_CPUS:-2}
+    pids_limit: 512
+
+  # Security scans with OWASP ZAP, Trivy and Gitleaks. They read what strangers wrote, so this worker is closed off like the
+  # browser worker. The volume keeps Trivy's lists of known weaknesses, about 2 GB, which are fetched at the first scan.
+  security-worker:
+    <<: *restart
+    build: { context: ., dockerfile: infrastructure/docker/security-worker.Dockerfile }
+    image: qorvex/security-worker
+    init: true
+    environment:
+      QORVEX_SERVER_URL: http://backend:3000
+      QUEUE_URL: redis://:${QORVEX_QUEUE_PASSWORD:?}@valkey:6379
+      QORVEX_WORKER_TOKEN: ${QORVEX_WORKER_TOKEN:?}
+      QORVEX_JOB_MINUTES: ${QORVEX_JOB_MINUTES:-60}
+    networks: [workers]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["/work", "scan-lists:/cache"]
+    tmpfs: ["/tmp:size=256m"]
+    read_only: true
+    cap_drop: [ALL]
+    # Only what it takes to start programs as another user and to clean up after them.
+    cap_add: [SETUID, SETGID, KILL, CHOWN, DAC_OVERRIDE]
+    depends_on:
+      backend: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    mem_limit: ${QORVEX_SECURITY_MEMORY:-1500m}
+    cpus: ${QORVEX_SECURITY_CPUS:-2}
+    pids_limit: 512
+
+  # The local AI. Runs with COMPOSE_PROFILES=ai, which setup.mjs writes. Neither the engine nor the model runtime
+  # has a route to the internet, so project data cannot leave this computer.
+  ollama:
+    <<: *restart
+    profiles: [ai]
+    image: ollama/ollama:0.40.25
+    environment:
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_MAX_LOADED_MODELS: 2
+      OLLAMA_KEEP_ALIVE: 10m
+    volumes: ["models:/root/.ollama"]
+    networks: [ai]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: ${QORVEX_AI_MEMORY:-6g}
+    cpus: ${QORVEX_AI_CPUS:-4}
+
+  # Downloads the models once, checks them against their published checksums, and ends.
+  ai-models:
+    profiles: [ai]
+    image: qorvex/ai-engine
+    pull_policy: never
+    command: ["python", "-m", "qorvex_ai.models", "install"]
+    restart: on-failure:5
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      QORVEX_AI_MODELS: ${QORVEX_AI_MODELS:-qwen3.5-4b}
+    networks: [ai, model-download]
+    volumes: ["/tmp"]
+    read_only: true
+    cap_drop: [ALL]
+    depends_on:
+      ollama: { condition: service_healthy }
+      ai-engine: { condition: service_healthy }
+
+  ai-engine:
+    <<: *restart
+    profiles: [ai]
+    build: { context: ., dockerfile: infrastructure/docker/ai-engine.Dockerfile }
+    image: qorvex/ai-engine
+    environment:
+      QORVEX_AI_TOKEN: ${QORVEX_AI_TOKEN:-}
+    networks: [ai]
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    mem_limit: 512m
+
+  web:
+    <<: *restart
+    build: { context: ., dockerfile: infrastructure/docker/web.Dockerfile }
+    image: qorvex/web
+    ports: ["${QORVEX_BIND:-127.0.0.1}:${QORVEX_PORT:-8080}:80"]
+    depends_on:
+      backend: { condition: service_healthy }
+    mem_limit: 128m
+
+networks:
+  # Workers reach the API, the queue and the applications under test, but not PostgreSQL or Keycloak.
+  workers:
+  # No route to the internet.
+  ai:
+    internal: true
+  # Only for the job that downloads the models.
+  model-download:
+
+volumes:
+  postgres-data:
+  evidence:
+  scan-lists:
+  models:

@@ -1,0 +1,7 @@
+{
+  "default": {
+    "apiBaseUrl": "",
+    "timeoutMs": 30000,
+    "auth": { "type": "none" }
+  }
+}

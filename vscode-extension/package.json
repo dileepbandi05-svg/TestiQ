@@ -1,0 +1,650 @@
+{
+  "name": "qa-assistant",
+  "displayName": "TEST IQ QA Assistant",
+  "description": "Create, record, run and debug Playwright tests and Rest Assured API tests with your own TEST IQ server and its local AI.",
+  "version": "0.11.0",
+  "publisher": "qorvex-ai",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Testing"
+  ],
+  "icon": "media/icon.png",
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "TEST IQ runs tests from the workspace, so it needs a trusted one."
+    },
+    "virtualWorkspaces": false
+  },
+  "activationEvents": [
+    "workspaceContains:**/playwright.config.ts",
+    "workspaceContains:**/api/suites/smoke.xml"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "qorvex",
+          "title": "TEST IQ",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "qorvex": [
+        {
+          "id": "qorvex.dashboard",
+          "name": "Dashboard"
+        },
+        {
+          "id": "qorvex.notifications",
+          "name": "Notifications"
+        },
+        {
+          "id": "qorvex.projects",
+          "name": "Projects"
+        },
+        {
+          "id": "qorvex.tests",
+          "name": "Test Explorer"
+        },
+        {
+          "id": "qorvex.web",
+          "name": "Web Automation"
+        },
+        {
+          "id": "qorvex.recorder",
+          "name": "Test Recorder"
+        },
+        {
+          "id": "qorvex.history",
+          "name": "Execution History"
+        },
+        {
+          "id": "qorvex.reports",
+          "name": "Reports",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "qorvex.mobile",
+          "name": "Mobile Automation",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "qorvex.devices",
+          "name": "Device Manager",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "qorvex.api",
+          "name": "API Testing",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "qorvex.ai",
+          "name": "AI Assistant",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "qorvex.settings",
+          "name": "Settings",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "qorvex.dashboard",
+        "contents": "Connect to your TEST IQ server to run tests and see results.\n[Connect to Server](command:qorvex.connect)",
+        "when": "!qorvex.connected"
+      },
+      {
+        "view": "qorvex.tests",
+        "contents": "This folder has no Playwright project yet.\n[Set Up Playwright Project](command:qorvex.setUpProject)",
+        "when": "qorvex.connected && !qorvex.projectReady"
+      },
+      {
+        "view": "qorvex.recorder",
+        "contents": "Record what you do in a browser as a Playwright test.\n[Start Recording](command:qorvex.startBrowserAutomation)",
+        "when": "qorvex.connected && qorvex.projectReady && !qorvex.recording"
+      },
+      {
+        "view": "qorvex.recorder",
+        "contents": "Recording. Use the browser window that opened, then close it.\n[Stop Recording](command:qorvex.stopRecording)",
+        "when": "qorvex.recording"
+      },
+      {
+        "view": "qorvex.recorder",
+        "contents": "Connect and set up a Playwright project to record tests.",
+        "when": "!qorvex.connected || !qorvex.projectReady"
+      },
+      {
+        "view": "qorvex.mobile",
+        "contents": "Android tests are written and run in the dashboard.\n[Open Dashboard](command:qorvex.openDashboard)"
+      },
+      {
+        "view": "qorvex.devices",
+        "contents": "The Android device runs on the computer of TEST IQ. The page Android Testing of the dashboard shows whether it is ready.\n[Open Dashboard](command:qorvex.openDashboard)"
+      },
+      {
+        "view": "qorvex.api",
+        "contents": "Write and run API tests in Java with Rest Assured.\n[Set Up API Tests](command:qorvex.setUpApi)\nAPI collections and database tests are in the dashboard.\n[Open Dashboard](command:qorvex.openDashboard)",
+        "when": "qorvex.connected && !qorvex.apiReady"
+      },
+      {
+        "view": "qorvex.ai",
+        "contents": "Connect to your TEST IQ server to use its AI assistant.",
+        "when": "!qorvex.connected"
+      }
+    ],
+    "commands": [
+      {
+        "command": "qorvex.connect",
+        "title": "Connect to Server",
+        "category": "TEST IQ",
+        "icon": "$(plug)",
+        "enablement": "!qorvex.connected"
+      },
+      {
+        "command": "qorvex.disconnect",
+        "title": "Disconnect",
+        "category": "TEST IQ",
+        "icon": "$(debug-disconnect)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.selectProject",
+        "title": "Select Project",
+        "category": "TEST IQ",
+        "icon": "$(project)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.selectEnvironment",
+        "title": "Select Environment",
+        "category": "TEST IQ",
+        "icon": "$(globe)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.selectConfiguration",
+        "title": "Select Browser Configuration",
+        "category": "TEST IQ",
+        "icon": "$(browser)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.setUpProject",
+        "title": "Set Up Playwright Project",
+        "category": "TEST IQ",
+        "icon": "$(folder-library)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.checkEnvironment",
+        "title": "Check This Computer",
+        "category": "TEST IQ",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "qorvex.installBrowsers",
+        "title": "Install Browsers",
+        "category": "TEST IQ",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "qorvex.downloadScripts",
+        "title": "Get Scripts from Server",
+        "category": "TEST IQ",
+        "icon": "$(cloud-download)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.uploadScripts",
+        "title": "Send Changed Scripts to Server",
+        "category": "TEST IQ",
+        "icon": "$(cloud-upload)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.createTest",
+        "title": "Create Test",
+        "category": "TEST IQ",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "qorvex.setUpApi",
+        "title": "Set Up API Tests",
+        "category": "TEST IQ",
+        "icon": "$(folder-library)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.createApiTest",
+        "title": "Create API Test",
+        "category": "TEST IQ",
+        "icon": "$(new-file)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.runApiTests",
+        "title": "Run All API Tests",
+        "category": "TEST IQ",
+        "icon": "$(run-all)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.runApiSuite",
+        "title": "Run API Suite",
+        "category": "TEST IQ",
+        "icon": "$(run-all)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.runApiOnServer",
+        "title": "Run API Tests on Server",
+        "category": "TEST IQ",
+        "icon": "$(server-process)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.showApiAllureReport",
+        "title": "Show Allure Report of API Tests",
+        "category": "TEST IQ",
+        "icon": "$(preview)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.generateApiScenarios",
+        "title": "Generate API Scenarios Using AI",
+        "category": "TEST IQ",
+        "icon": "$(sparkle)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.openApiDashboard",
+        "title": "Open API Automation in Dashboard",
+        "category": "TEST IQ",
+        "icon": "$(link-external)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.runCurrentTest",
+        "title": "Run Current Test",
+        "category": "TEST IQ",
+        "icon": "$(play)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.runAllTests",
+        "title": "Run All Tests",
+        "category": "TEST IQ",
+        "icon": "$(run-all)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.runSmokeTests",
+        "title": "Run Smoke Tests",
+        "category": "TEST IQ",
+        "icon": "$(run-all)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.runRegressionTests",
+        "title": "Run Regression Tests",
+        "category": "TEST IQ",
+        "icon": "$(run-all)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.runFailedTests",
+        "title": "Run Failed Tests",
+        "category": "TEST IQ",
+        "icon": "$(debug-rerun)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.runOnServer",
+        "title": "Run on Server",
+        "category": "TEST IQ",
+        "icon": "$(server-process)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.stopRun",
+        "title": "Stop Run",
+        "category": "TEST IQ",
+        "icon": "$(debug-stop)",
+        "enablement": "qorvex.running"
+      },
+      {
+        "command": "qorvex.startBrowserAutomation",
+        "title": "Start Browser Automation (Record a Test)",
+        "category": "TEST IQ",
+        "icon": "$(record)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.stopRecording",
+        "title": "Stop Recording",
+        "category": "TEST IQ",
+        "icon": "$(debug-stop)",
+        "enablement": "qorvex.recording"
+      },
+      {
+        "command": "qorvex.viewResults",
+        "title": "View Test Results",
+        "category": "TEST IQ",
+        "icon": "$(graph)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.viewEvidence",
+        "title": "View Evidence",
+        "category": "TEST IQ",
+        "icon": "$(file-media)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.showTrace",
+        "title": "Show Trace of Last Local Run",
+        "category": "TEST IQ",
+        "icon": "$(history)"
+      },
+      {
+        "command": "qorvex.generateReport",
+        "title": "Generate Test Report",
+        "category": "TEST IQ",
+        "icon": "$(output)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.showHtmlReport",
+        "title": "Show Playwright HTML Report",
+        "category": "TEST IQ",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "qorvex.showAllureReport",
+        "title": "Show Allure Report",
+        "category": "TEST IQ",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "qorvex.generateAiTest",
+        "title": "Generate Test Using AI",
+        "category": "TEST IQ",
+        "icon": "$(sparkle)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.askAi",
+        "title": "Ask AI About This Code",
+        "category": "TEST IQ",
+        "icon": "$(comment-discussion)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.analyzeFailure",
+        "title": "Analyze Failure",
+        "category": "TEST IQ",
+        "icon": "$(search)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.runInWords",
+        "title": "Run Tests in Plain Words",
+        "category": "TEST IQ",
+        "icon": "$(terminal)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.changeCredentials",
+        "title": "Change Test Account for This Computer",
+        "category": "TEST IQ",
+        "icon": "$(key)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.openDashboard",
+        "title": "Open Dashboard",
+        "category": "TEST IQ",
+        "icon": "$(link-external)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.refresh",
+        "title": "Refresh",
+        "category": "TEST IQ",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "qorvex.openAiRequest",
+        "title": "Open AI Request",
+        "category": "TEST IQ"
+      },
+      {
+        "command": "qorvex.readNotifications",
+        "title": "Mark All Notifications as Read",
+        "category": "TEST IQ",
+        "icon": "$(check-all)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.startSecurityScan",
+        "title": "Start Security Scan",
+        "category": "TEST IQ",
+        "icon": "$(shield)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.openSecurity",
+        "title": "Open Security Testing in Dashboard",
+        "category": "TEST IQ",
+        "icon": "$(shield)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.openCommandCenter",
+        "title": "Open Command Center in Dashboard",
+        "category": "TEST IQ",
+        "icon": "$(pulse)",
+        "enablement": "qorvex.connected"
+      },
+      {
+        "command": "qorvex.openNotification",
+        "title": "Open Notification",
+        "category": "TEST IQ",
+        "icon": "$(link-external)",
+        "enablement": "qorvex.connected"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "qorvex.openAiRequest",
+          "when": "false"
+        },
+        {
+          "command": "qorvex.openNotification",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "qorvex.refresh",
+          "when": "view =~ /^qorvex\\.(dashboard|notifications|projects|tests|history|ai|api)$/",
+          "group": "navigation@9"
+        },
+        {
+          "command": "qorvex.runApiTests",
+          "when": "view == qorvex.api && qorvex.apiReady",
+          "group": "navigation@1"
+        },
+        {
+          "command": "qorvex.createApiTest",
+          "when": "view == qorvex.api && qorvex.apiReady",
+          "group": "navigation@3"
+        },
+        {
+          "command": "qorvex.runAllTests",
+          "when": "view == qorvex.tests",
+          "group": "navigation@1"
+        },
+        {
+          "command": "qorvex.runFailedTests",
+          "when": "view == qorvex.tests",
+          "group": "navigation@2"
+        },
+        {
+          "command": "qorvex.createTest",
+          "when": "view == qorvex.tests",
+          "group": "navigation@3"
+        },
+        {
+          "command": "qorvex.downloadScripts",
+          "when": "view =~ /^qorvex\\.(tests|api)$/",
+          "group": "sync@1"
+        },
+        {
+          "command": "qorvex.uploadScripts",
+          "when": "view =~ /^qorvex\\.(tests|api)$/",
+          "group": "sync@2"
+        },
+        {
+          "command": "qorvex.openDashboard",
+          "when": "view == qorvex.dashboard",
+          "group": "navigation@1"
+        },
+        {
+          "command": "qorvex.stopRun",
+          "when": "view == qorvex.history && qorvex.running",
+          "group": "navigation@1"
+        },
+        {
+          "command": "qorvex.readNotifications",
+          "when": "view == qorvex.notifications",
+          "group": "navigation@1"
+        },
+        {
+          "command": "qorvex.openCommandCenter",
+          "when": "view == qorvex.dashboard",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "qorvex.runCurrentTest",
+          "when": "view =~ /^qorvex\\.(tests|api)$/ && viewItem == test",
+          "group": "inline"
+        },
+        {
+          "command": "qorvex.runOnServer",
+          "when": "view =~ /^qorvex\\.(tests|api)$/ && viewItem == test"
+        },
+        {
+          "command": "qorvex.viewResults",
+          "when": "view =~ /^qorvex\\.(history|api)$/ && viewItem == job",
+          "group": "inline"
+        },
+        {
+          "command": "qorvex.viewEvidence",
+          "when": "view =~ /^qorvex\\.(history|api)$/ && viewItem == job",
+          "group": "inline"
+        },
+        {
+          "command": "qorvex.analyzeFailure",
+          "when": "view =~ /^qorvex\\.(history|api)$/ && viewItem == failure",
+          "group": "inline"
+        }
+      ],
+      "editor/title/run": [
+        {
+          "command": "qorvex.runCurrentTest",
+          "when": "resourceFilename =~ /\\.spec\\.ts$/ && qorvex.connected"
+        },
+        {
+          "command": "qorvex.runCurrentTest",
+          "when": "resourceFilename =~ /Test\\.java$/ && qorvex.apiReady && qorvex.connected"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "qorvex.askAi",
+          "when": "(resourceExtname == .ts && qorvex.projectReady || resourceExtname == .java && qorvex.apiReady) && qorvex.connected",
+          "group": "1_modification@9"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "TEST IQ",
+      "properties": {
+        "qorvex.serverUrl": {
+          "type": "string",
+          "default": "http://localhost:8080",
+          "scope": "machine",
+          "description": "Address of your TEST IQ server.",
+          "order": 1
+        },
+        "qorvex.testFolder": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Folder of the test project, relative to the workspace. Empty means the workspace folder itself.",
+          "order": 2
+        },
+        "qorvex.headed": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show the browser while tests run on this computer.",
+          "order": 3
+        },
+        "qorvex.browsers": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "chromium",
+              "firefox",
+              "webkit"
+            ]
+          },
+          "uniqueItems": true,
+          "default": [],
+          "description": "Browsers for runs on this computer. Empty means all browsers of the selected configuration.",
+          "order": 4
+        },
+        "qorvex.notifications": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a message for new notifications. Which kinds you get is chosen in the dashboard under Notifications.",
+          "order": 5
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node build.mjs",
+    "package": "npm run build && vsce package --no-dependencies --skip-license --allow-missing-repository -o qa-assistant.vsix",
+    "test": "npm run build && node test/run.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^22.20.8",
+    "@types/vscode": "1.100.0",
+    "@types/ws": "^8.18.1",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "typescript": "^6.0.3",
+    "ws": "^8.23.4"
+  }
+}

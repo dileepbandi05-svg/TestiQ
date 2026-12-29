@@ -1,0 +1,14 @@
+{
+  "name": "@qorvex/local-agent",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node build.mjs dist",
+    "test": "npm run build && node --experimental-strip-types --test --test-force-exit --test-timeout=120000 src/agent.spec.ts src/java.spec.ts src/recorder.spec.ts"
+  },
+  "dependencies": { "fflate": "^0.8.4", "ws": "^8.23.4" },
+  "devDependencies": { "@playwright/test": "1.66.1", "@types/node": "^22.20.8", "@types/ws": "^8.18.1", "esbuild": "^0.28.2", "typescript": "^6.0.3" }
+}

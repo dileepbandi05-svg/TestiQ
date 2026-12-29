@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.angular/
+.env
+*.log
+test-results/
+playwright-report/
+.env.*
+!.env.example
+*.vsix
+__pycache__/
+backups/

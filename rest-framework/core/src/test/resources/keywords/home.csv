@@ -1,0 +1,4 @@
+test,groups,keyword,target,value
+The start page answers,smoke sanity regression,send,GET /,
+,,status,200,
+,,the application answers,,

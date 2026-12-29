@@ -1,0 +1,47 @@
+# Added by the acceptance tests only: a small application to test against.
+services:
+  sample-site:
+    image: node:22-bookworm-slim
+    command: ["node", "/site/server.mjs"]
+    environment: { SAMPLE_PASSWORD: "S@mple \"pass\" 1" }
+    volumes: ["./tests/sample-site:/site:ro"]
+    networks: [workers]
+    # Tests of the editor run on this computer and open the site from here.
+    ports: ["127.0.0.1:18081:4000"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  # A shop with security mistakes on purpose, which is its own Git host as well. The image has Git.
+  weak-site:
+    image: qorvex/security-worker
+    pull_policy: never
+    user: pwuser
+    command: ["node", "/site/weak.mjs"]
+    volumes: ["./tests/sample-site:/site:ro"]
+    networks: [workers]
+    mem_limit: 128m
+
+  # Databases to test against. Their users may write, so the tests show that TEST IQ itself only reads.
+  sample-postgres:
+    image: pgvector/pgvector:pg17
+    environment: { POSTGRES_USER: shop, POSTGRES_PASSWORD: "S@mple db 1", POSTGRES_DB: shop }
+    volumes: ["./tests/sample-site/shop.sql:/docker-entrypoint-initdb.d/shop.sql:ro"]
+    networks: [workers]
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shop"], interval: 2s, timeout: 3s, retries: 40 }
+    mem_limit: 256m
+  sample-mysql:
+    image: mysql:8.4
+    environment: { MYSQL_USER: shop, MYSQL_PASSWORD: "S@mple db 1", MYSQL_DATABASE: shop, MYSQL_RANDOM_ROOT_PASSWORD: "yes" }
+    volumes: ["./tests/sample-site/shop.sql:/docker-entrypoint-initdb.d/shop.sql:ro"]
+    networks: [workers]
+    healthcheck: { test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u shop -e 'SELECT 1 FROM shop.orders LIMIT 1'"], interval: 3s, timeout: 5s, retries: 60 }
+    mem_limit: 768m
+
+# Kept between test runs, because the models are gigabytes. scripts/acceptance.mjs creates it.
+volumes:
+  models:
+    name: qorvex-acceptance-models
+    external: true
